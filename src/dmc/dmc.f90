@@ -39,6 +39,9 @@ contains
       use pseudo,  only: nloc
       use rotqua_mod, only: rotqua
       use strech_mod, only: setup_force
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+      use trexio_read_data, only: prepare_qmckl
+#endif
       use vd_mod,         only: dmc_ivd
       use zerest_mod, only: zerest
 
@@ -65,6 +68,10 @@ contains
         nwftype=1
         iwftype(1)=1
       endif
+
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+      call prepare_qmckl()
+#endif
 
 ! read walker configurations
       call mc_configs

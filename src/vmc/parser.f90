@@ -161,15 +161,13 @@ subroutine parser
       use trexio_read_data, only: read_trexio_orbitals_file
       use trexio_read_data, only: read_trexio_symmetry_file
       use trexio_read_data, only: write_trexio_basis_num_info_file
-      use trexio_read_data, only: file_trexio_path, file_trexio_new
+      use trexio_read_data, only: file_trexio_path
       use contrl_file,       only: backend
       use trexio            ! trexio library for reading and writing hdf5 files
 #endif
 
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
       use qmckl_data
-      use jastrow_qmckl_mod, only: jastrow_init_qmckl
-      use orbitals_qmckl_mod, only: orbitals_init_qmckl
 #endif
 
   !! Allocate_periodic
@@ -236,7 +234,7 @@ subroutine parser
   integer                    :: irn(8), nefpterm
 
 ! local counter variables
-  integer                    :: i,j,k, n, dot_pos
+  integer                    :: i,j,k, n
   integer                    :: ic, iwft, istate, imax
   type(atom_t)               :: atoms
   real(dp)                   :: acsfmax,acsfnow
@@ -248,7 +246,6 @@ subroutine parser
 
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
   integer(qmckl_exit_code)   :: rc
-  integer*8                  :: ictx
 #endif
 
 ! Initialize # get the filenames from the commandline arguments
@@ -2022,6 +2019,22 @@ subroutine parser
     use_qmckl_orbitals = .false.
     use_qmckl_jastrow = .false.
   endif
+  if (use_qmckl_jastrow .and. (ijas /= 4 .or. isc /= 2)) then
+    write(ounit,'(a)') ' QMCkl Jastrow requires ijas=4 and isc=2. Using the CHAMP Jastrow.'
+    use_qmckl_jastrow = .false.
+  endif
+  if ((use_qmckl_orbitals .or. use_qmckl_jastrow) .and. nstates > 1 .and. iforce_analy > 0) then
+    write(ounit,'(a)') ' Using CHAMP kernels for multistate analytic forces.'
+    use_qmckl_orbitals = .false.
+    use_qmckl_jastrow = .false.
+  endif
+  if (use_qmckl_orbitals .or. use_qmckl_jastrow) then
+    if (file_trexio(1:6) == '$pool/' .or. file_trexio(1:6) == '$POOL/') then
+      file_trexio_path = pooldir // trim(file_trexio(7:))
+    else
+      file_trexio_path = trim(file_trexio)
+    endif
+  endif
 #endif
 
   call fdf_shutdown()
@@ -2029,102 +2042,6 @@ subroutine parser
   ! The following portion can be shifted to another subroutine.
   ! It does the processing of the input read so far and initializes some
   ! arrays if something is missing.
-
-  !qmckl initialization
-
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
-  if (use_qmckl_orbitals.or.use_qmckl_jastrow) then
-
-     if (nwftypeorb.gt.1.or.nwftypejas.gt.1) call fatal_error('Error: QMCKL does not yet support multi-wf calculations')
-
-     if (nforce.gt.1) then 
-        if(ioptjas.eq.0.and.ioptorb.eq.0) then
-          write(errunit,'(a)') "Warning: QMCKL does not support correlated sampling, QMCkl will not be used"
-          use_qmckl_jastrow = .false.
-          use_qmckl_orbitals = .false.
-        endif 
-        if(ioptjas.gt.0) then
-          use_qmckl_jastrow = .false.
-          write(errunit,'(a)') "Warning: QMCKL does not support opt with correlated sampling, QMCkl will not be used for Jastrow"
-        endif
-        if(ioptorb.gt.0) then
-          use_qmckl_orbitals = .false.
-          write(errunit,'(a)') "Warning: QMCKL does not support opt with correlated sampling, QMCkl will not be used for orbitals"
-        endif
-     end if
-     if (nstates.gt.1) then
-        write(errunit,'(a)') "Warning: QMCKL does not support multi-state calculations, QMCkl will not be used"
-        use_qmckl_jastrow = .false.
-        use_qmckl_orbitals = .false.
-     end if
-     
-     qmckl_no_ctx = 0
-     if (use_qmckl_jastrow) qmckl_no_ctx = qmckl_no_ctx + 1
-     if (use_qmckl_orbitals) qmckl_no_ctx = qmckl_no_ctx + 1
-     if (use_qmckl_orbitals.and.ioptorb.gt.0) qmckl_no_ctx = qmckl_no_ctx + 1
-
-     ! Create a new QMCkl context
-     do ictx=1,qmckl_no_ctx
-       qmckl_ctx(ictx) = qmckl_context_create()
-       write(ounit, *) " QMCkl initial context created  " , qmckl_ctx(ictx) , " successfully "
-     enddo
-
-     if(ioptorb.gt.0.and.use_qmckl_orbitals) then
-
-       ! Find the last '.' in the filename to identify the extension
-       dot_pos = scan(file_trexio, '.', back=.true.)
-
-       if (dot_pos > 0) then
-           file_trexio_new = file_trexio(1:dot_pos-1) // '_orbchanged' // file_trexio(dot_pos:)
-       else
-           file_trexio_new = trim(file_trexio) // '_orbchanged'
-       endif
-
-       if ((file_trexio_new(1:6) == '$pool/') .or. (file_trexio_new(1:6) == '$POOL/')) then
-           file_trexio_path = pooldir // file_trexio_new(7:)
-       else
-           file_trexio_path = file_trexio_new
-       endif
-
-       if(wid) then
-         if (trexio_inquire(file_trexio_path) .eq. TREXIO_SUCCESS) then
-           write(ounit,'(a)') "Removing existing " // file_trexio_path // " file"
-           call system('rm -v ' // file_trexio_path)
-         endif
-
-         rc = trexio_cp(file_trexio, file_trexio_path)
-         if (rc .ne. TREXIO_SUCCESS) call fatal_error('INPUT: QMCkl error: Unable to copy trexio file')
-       endif
-       call MPI_Barrier( MPI_COMM_WORLD, ierr )
-
-       do ictx=1,qmckl_no_ctx
-         rc = qmckl_trexio_read(qmckl_ctx(ictx), file_trexio_path, 1_8*len(trim(file_trexio_path)))
-         write(ounit, *) "Status QMCKl trexio read file_trexio_path", rc
-         if (rc /= QMCKL_SUCCESS) call fatal_error('PARSER: QMCkl error: Unable to read TREXIO file')
-       enddo
-
-      else ! ioptorb.eq.0
-        do ictx=1,qmckl_no_ctx
-          rc = qmckl_trexio_read(qmckl_ctx(ictx), file_trexio, 1_8*len(trim(file_trexio)))
-          write(ounit, *) "Status QMCKl trexio read file_trexio_path", rc
-          if (rc /= QMCKL_SUCCESS) call fatal_error('PARSER: QMCkl error: Unable to read TREXIO file')
-        enddo     
-        file_trexio_path = file_trexio
-      endif
-
-
-     ! get mo's number should correspond to norb_tot
-     if (use_qmckl_jastrow) then
-       call jastrow_init_qmckl(qmckl_no_ctx)
-     end if
-     if (use_qmckl_orbitals) then
-       call orbitals_init_qmckl(.True.)
-     end if
-
-  else
-     qmckl_no_ctx = 0
-  endif
-#endif
 
   !----------------------------------------------------------------------------END
   contains

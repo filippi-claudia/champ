@@ -6,6 +6,9 @@
       use dmc_f_mod, only: dmc
       use error,   only: fatal_error
       use mpi
+#if defined(QMCKL_FOUND)
+      use qmckl_data, only: destroy_qmckl_contexts
+#endif
       use mpiconf, only: idtask,mpiconf_init,nproc,wid
       use mpitimer, only: elapsed_time,mpi_time,time_check1,time_final
       use mpitimer, only: time_start
@@ -54,6 +57,9 @@
       time_final = mpi_time()
       write(ounit,'(a,g16.6,a)') " REAL TIME (Total) of computation ::  ", time_final - time_start, " seconds "
 
+#if defined(QMCKL_FOUND)
+      call destroy_qmckl_contexts()
+#endif
       call close_files()
       call mpi_finalize(ierr)
       call deallocate_dmc()

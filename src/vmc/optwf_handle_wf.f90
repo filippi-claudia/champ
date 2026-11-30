@@ -17,33 +17,14 @@ contains
       use mpi
       use mpiconf, only: idtask
       use contrl_file, only: ounit
-      use optwf_control,      only: ioptorb, ioptjas
 #if defined(HDF5_FOUND)
       use vmc_store_hdf5_mod, only: vmc_store_hdf5
-#endif
-
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-      use qmckl_data
-      use trexio_read_data, only: update_trexio_orbitals, jastrow_update_qmckl
-      use orbitals_qmckl_mod, only: orbitals_init_qmckl
-      use jastrow_qmckl_mod, only: jastrow_init_qmckl
 #endif
 
       implicit none
 
       integer :: iter, iwf_fit
       character(len=80) filetype,wf,itn
-
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-      if(ioptorb.ne.0.and.use_qmckl_orbitals) then
-        call update_trexio_orbitals
-        call orbitals_init_qmckl(.False.)
-      endif
-      if(ioptjas.ne.0.and.use_qmckl_jastrow) then
-        call jastrow_update_qmckl(qmckl_no_ctx)
-        call jastrow_init_qmckl(qmckl_no_ctx)
-      endif
-#endif
 
       if(iter.lt.0) then
 !        wf is only filled in the else branch below; format it here too,

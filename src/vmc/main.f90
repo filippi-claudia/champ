@@ -55,6 +55,9 @@ end subroutine
 subroutine finalize_main()
     !> Finalize MPI
     use mpi
+#if defined(QMCKL_FOUND)
+    use qmckl_data, only: destroy_qmckl_contexts
+#endif
     use allocation_mod, only: deallocate_vmc
     use contrl_file,    only: close_files,ounit
     use mpitimer,    only: mpi_time, time_start, time_final
@@ -65,6 +68,9 @@ subroutine finalize_main()
 
     write(ounit,'(a,g16.6,a)') " REAL TIME (Total) of computation ::  ", time_final - time_start, " seconds "
 
+#if defined(QMCKL_FOUND)
+    call destroy_qmckl_contexts()
+#endif
     call close_files()
     call mpi_finalize(ierr)
     call deallocate_vmc()

@@ -11,7 +11,7 @@ module trexio_read_data
     logical :: trexio_has_group_determinant   = .false.
     logical :: trexio_has_group_ecp           = .false.
 
-    character(:), allocatable  :: file_trexio_new, file_trexio_path
+    character(:), allocatable  :: file_trexio_path
 
     private
     public :: dp
@@ -22,7 +22,6 @@ module trexio_read_data
     public :: trexio_has_group_basis
     public :: trexio_has_group_determinant
     public :: trexio_has_group_ecp
-    public :: file_trexio_new
     public :: file_trexio_path
 
 
@@ -31,8 +30,9 @@ module trexio_read_data
     public :: read_trexio_symmetry_file
     public :: read_trexio_orbitals_file
     public :: read_trexio_basis_file
-    public :: update_trexio_orbitals
-    public :: jastrow_update_qmckl
+#if defined(QMCKL_FOUND)
+    public :: prepare_qmckl
+#endif
     public :: read_trexio_determinant_file
     public :: read_trexio_ecp_file
     public :: write_trexio_basis_num_info_file
@@ -353,7 +353,7 @@ module trexio_read_data
         if( (method(1:3) == 'lin')) then
             if (.not. allocated(coef)) allocate (coef(nbasis, norb_tot, 3))
         elseif(method == 'sr_n') then
-            if (.not. allocated(coef)) allocate (coef(nbasis, norb_tot, nstates))
+            if (.not. allocated(coef)) allocate (coef(nbasis, norb_tot, max(nstates,nwftype)))
             nwftypeorb=nstates
             nstoo_tot=nstates
             nstoomax=1
@@ -388,13 +388,11 @@ module trexio_read_data
         call bcast(coef(:,:,1))
         endif
 
-        ! Make a copy of orbital coeffs for multiple states
+        ! All wave functions share the TREXIO orbitals unless CHAMP reads explicit sets.
         if (.not. build_only_basis) then
-            if( (method == 'sr_n') .and. (nstates .gt. 1)) then
-                do i=2,nstates
-                  coef(:,:,i)=coef(:,:,1)
-                enddo
-            endif
+            do i = 2, max(nwftype, nwftypeorb)
+                coef(:,:,i) = coef(:,:,1)
+            enddo
         endif
 
 !   Generate the basis information (which radial to be read for which Slm)
@@ -592,154 +590,88 @@ module trexio_read_data
     end subroutine write_trexio_basis_num_info_file
 
 
-    subroutine update_trexio_orbitals
-        !> This subroutine updates the .hdf5 trexio generated file/folder. It then reads the
-        !! number of molecular and atomic orbitals and their corresponding coefficients.
-        !! @author Ravindra Shinde (r.l.shinde@utwente.nl)
-        !! @date 08 November 2023
-        use custom_broadcast,   only: bcast
-        use contrl_file,        only: ounit, errunit
-        use coefs,              only: nbasis
-        use csfs,               only: nstates
-        use inputflags,         only: scalecoef
-        use vmc_mod,            only: norb_tot, nwftypeorb
-        use mpiconf,            only: wid
-        use multiple_geo,       only: nwftype
-        use optwf_control,      only: ioptorb
-        use orbval,             only: nadorb
-        use slater,             only: coef
-        use general,            only: pooldir
-        use precision_kinds,    only: dp
-        use error,              only: trexio_error
-        use trexio
-        use contrl_file,        only: backend
-        use slater,             only: norb
+#if defined(QMCKL_FOUND)
+    subroutine prepare_qmckl()
+        use contrl_file, only: ounit
+        use jastrow_qmckl_mod, only: jastrow_init_qmckl
+        use multiple_geo, only: delc, iwftype, nforce
+        use optwf_control, only: ioptorb
+        use orbval, only: nadorb
+        use orbitals_qmckl_mod, only: orbitals_init_qmckl
         use qmckl_data
+        use system, only: cent, ncent
+        use vmc_mod, only: nwftypejas, nwftypeorb
 
         implicit none
 
-    !   local use
-        character(len=120)              :: file_trexio_path
+        integer :: ifr, iset, iwf, role, orbital_sets, jastrow_sets
+        real(dp) :: nuclei(3,ncent)
 
-    ! trexio
-        integer(8)                      :: trex_orbitals_file
-        integer                         :: k, rc, ierr, ictx, ictx_lim
+        if (.not. (use_qmckl_orbitals .or. use_qmckl_jastrow)) return
 
-        integer*8                  :: ncheck, n8
-        integer*8                  :: norb_qmckl(qmckl_no_ctx_max)
-        integer, allocatable       :: keep(:)
+        ! Wave function parameters can change between Monte Carlo runs.
+        call destroy_qmckl_contexts()
+        orbital_sets = merge(nwftypeorb, 0, use_qmckl_orbitals)
+        jastrow_sets = merge(nwftypejas, 0, use_qmckl_jastrow)
+        qmckl_orbital_roles = merge(1 + merge(1, 0, ioptorb > 0 .or. nadorb > 0), 0, use_qmckl_orbitals)
+        qmckl_no_ctx = qmckl_orbital_roles + merge(1, 0, use_qmckl_jastrow)
+        qmckl_wf_stride = max(orbital_sets, jastrow_sets)
+        allocate(qmckl_ctx(qmckl_no_ctx, nforce * qmckl_wf_stride), source=QMCKL_NULL_CONTEXT)
 
-        character(len=100)         :: int_format     = '(A, T40, ":: ", T50, I0)'
+        do ifr = 1, nforce
+            nuclei = cent(:,1:ncent)
+            if (nforce > 1) nuclei = nuclei + delc(:,:,ifr)
 
-        if(ioptorb.eq.0) return
-
-        trex_orbitals_file = 0
-
-        !   External file reading
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
-
-        if (use_qmckl_jastrow) then
-            ictx_lim = qmckl_no_ctx-1
-        else
-            ictx_lim = qmckl_no_ctx
-        end if
-
-        if((file_trexio_new(1:6) == '$pool/') .or. (file_trexio_new(1:6) == '$POOL/')) then
-            file_trexio_path = pooldir // file_trexio_new(7:)
-        else
-            file_trexio_path = file_trexio_new
-        endif
-
-        write(ounit,*) '---------------------------------------------------------------------------'
-        write(ounit,*) " Updating LCAO orbitals from the file :: ",  trim(file_trexio_path)
-        write(ounit,*) '---------------------------------------------------------------------------'
-
-        do ictx = 1 ,ictx_lim
-            ! Destroy the existing QMCkl context first
-            write(ounit, *) " QMCkl destroying the old context " , qmckl_ctx(ictx) , " successfully "
-            rc = qmckl_context_destroy(qmckl_ctx(ictx))
-            call trexio_error(rc, TREXIO_SUCCESS, 'trexio_close trex_update_mo', __FILE__, __LINE__)
-            write(ounit, '(a)') " QMCkl old context destroyed successfully "
-        enddo
-
-        if(wid) then
-
-        ! Check if the file exists
-            trex_orbitals_file = trexio_open(file_trexio_path, 'u', backend, rc)
-            call trexio_error(rc, TREXIO_SUCCESS, 'trexio file open error', __FILE__, __LINE__)
-            write(ounit, '(a)') "File opened successfully "
-
-        ! Update the orbitals
-            do k=1,nwftypeorb
-              rc = trexio_write_mo_coefficient(trex_orbitals_file, coef(:,:,k)/scalecoef)
-              call trexio_error(rc, TREXIO_SUCCESS, 'trexio_write_mo_coeffs', __FILE__, __LINE__)
-              write(ounit, '(a)') " MO coeffs updated successfully "
+            do iset = 1, qmckl_wf_stride
+                iwf = (ifr - 1) * qmckl_wf_stride + iset
+                if (iset <= orbital_sets) then
+                    do role = 1, qmckl_orbital_roles
+                        call load_context(role, iwf, nuclei)
+                        call orbitals_init_qmckl(qmckl_ctx(role, iwf), role, parameter_set(iset, orbital_sets, ifr))
+                    enddo
+                endif
+                if (iset <= jastrow_sets) then
+                    call load_context(qmckl_no_ctx, iwf, nuclei)
+                    call jastrow_init_qmckl(qmckl_ctx(qmckl_no_ctx, iwf), parameter_set(iset, jastrow_sets, ifr))
+                endif
             enddo
-
-        ! Close the file
-            rc = trexio_close(trex_orbitals_file)
-            call trexio_error(rc, TREXIO_SUCCESS, 'trexio_close trex_update_mo', __FILE__, __LINE__)
-            write(ounit, '(a)') "File " // trim(file_trexio_path) // " closed successfully "
-        endif
-        call MPI_Barrier( MPI_COMM_WORLD, ierr )
-
-
-        do ictx = 1 ,ictx_lim
-            ! Create a new QMCkl context with the new trexio file
-            qmckl_ctx(ictx) = qmckl_context_create()
-            rc = qmckl_trexio_read(qmckl_ctx(ictx), file_trexio_path, 1_8*len(trim(file_trexio_path)))
-            call trexio_error(rc, TREXIO_SUCCESS, 'INPUT: QMCkl error: Unable to read TREXIO file', __FILE__, __LINE__)
-            write(ounit, *) " QMCkl new context created  ", qmckl_ctx(ictx),  " successfully "
-
         enddo
+        write(ounit, '(a,i0)') ' QMCkl contexts initialized: ', count(qmckl_ctx /= QMCKL_NULL_CONTEXT)
 
+    contains
+
+        integer function parameter_set(iset, nsets, ifr)
+            integer, intent(in) :: iset, nsets, ifr
+            ! CHAMP selects the coefficient column by geometry when the states share a set.
+            parameter_set = iset
+            if (nsets == 1 .and. nforce > 1) parameter_set = iwftype(ifr)
+        end function
+
+        subroutine load_context(role, iwf, nuclei)
+            integer, intent(in) :: role, iwf
+            real(dp), intent(in) :: nuclei(3,ncent)
+            integer(qmckl_context) :: context
+            integer(qmckl_exit_code) :: rc
+            integer(8) :: nucleus_count
+            real(dp) :: file_nuclei(3,ncent)
+
+            context = qmckl_context_create()
+            if (context == QMCKL_NULL_CONTEXT) call fatal_error('Unable to create a QMCkl context')
+            qmckl_ctx(role, iwf) = context
+            rc = qmckl_trexio_read(context, file_trexio_path, len_trim(file_trexio_path, kind=8))
+            if (rc /= QMCKL_SUCCESS) call fatal_error('QMCkl could not read TREXIO file: ' // file_trexio_path)
+            rc = qmckl_get_nucleus_num(context, nucleus_count)
+            if (rc /= QMCKL_SUCCESS) call fatal_error('QMCkl could not read the nucleus count')
+            if (nucleus_count /= ncent) call fatal_error('QMCkl nucleus count differs from CHAMP geometry')
+            rc = qmckl_get_nucleus_coord(context, 'N', file_nuclei, 3_8*ncent)
+            if (rc /= QMCKL_SUCCESS) call fatal_error('QMCkl could not read nuclear coordinates')
+            if (any(nuclei /= file_nuclei)) then
+                rc = qmckl_set_nucleus_coord(context, 'N', nuclei, 3_8*ncent)
+                if (rc /= QMCKL_SUCCESS) call fatal_error('QMCkl could not set CHAMP nuclear coordinates')
+            endif
+        end subroutine
+    end subroutine prepare_qmckl
 #endif
-
-        write(ounit,*) "----------------------------------------------------------"
-
-    end subroutine update_trexio_orbitals
-
-
-    subroutine jastrow_update_qmckl(ictx)
-
-        use contrl_file,        only: ounit
-        use error,              only: trexio_error
-        use optwf_control,      only: ioptjas
-
-        use qmckl_data
-        use trexio
-    
-        implicit none
-
-        integer                         :: rc, ierr
-        integer, intent(in)             :: ictx
-
-        if(ioptjas.eq.0) return
-
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
-    
-        write(ounit,*) '---------------------------------------------------------------------------'
-        write(ounit,*) " Updating Jastrow coefficients "
-        write(ounit,*) '---------------------------------------------------------------------------'
-    
-        ! Destroy the existing QMCkl context first
-        write(ounit, *) " QMCkl destroying the old context " , qmckl_ctx(ictx) , " successfully "
-        rc = qmckl_context_destroy(qmckl_ctx(ictx))
-        call trexio_error(rc, TREXIO_SUCCESS, 'trexio_close trex_update_mo', __FILE__, __LINE__)
-        write(ounit, '(a)') " QMCkl old context destroyed successfully "
-    
-
-        ! Create a new QMCkl context with the new trexio file
-        qmckl_ctx(ictx) = qmckl_context_create()
-        rc = qmckl_trexio_read(qmckl_ctx(ictx), file_trexio_path, 1_8*len(trim(file_trexio_path)))
-        call trexio_error(rc, TREXIO_SUCCESS, 'INPUT: QMCkl error: Unable to read TREXIO file', __FILE__, __LINE__)
-        write(ounit, *) " QMCkl new context created  ", qmckl_ctx(ictx),  " successfully "
-    
-#endif
-
-        write(ounit,*) "----------------------------------------------------------"
-    end subroutine
-
 
     subroutine read_trexio_basis_file(file_trexio)
         !> This subroutine reads the .hdf5 trexio generated file/folder.

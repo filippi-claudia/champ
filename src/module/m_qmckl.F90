@@ -30,8 +30,7 @@
 !> @date 2025
 !>
 !> @details This module manages QMCkl computation contexts and configuration flags.
-!> When QMCkl is available, it provides multiple contexts for parallel computation
-!> and flags to enable/disable specific QMCkl features (orbitals, Jastrow).
+!> Each MPI rank owns contexts for its orbital and Jastrow parameter sets.
 !> When QMCkl is not available, it provides stub definitions for compatibility.
 module qmckl_data
 #ifdef QMCKL_FOUND
@@ -40,17 +39,14 @@ module qmckl_data
   
   implicit none
 
-  !> Maximum number of QMCkl contexts (fixed at 4).
-  !> First context is used for occupied orbitals
-  !> Second context is used for occupied + virtual for orbital optimization
-  !> Third context is used for Jastrow value
-  integer, parameter     :: qmckl_no_ctx_max = 4
-
-  !> Array of QMCkl context handles for parallel computation.
-  integer(qmckl_context) :: qmckl_ctx(qmckl_no_ctx_max)
-
-  !> Actual number of QMCkl contexts currently in use.
-  integer                :: qmckl_no_ctx
+  !> Context role, then parameter set within each correlated geometry.
+  !> Orbital roles come first (occupied, then occupied + virtual if needed).
+  !> The Jastrow role, when enabled, is last.
+  integer(qmckl_context), allocatable :: qmckl_ctx(:,:)
+  integer :: qmckl_no_ctx = 0
+  integer :: qmckl_orbital_roles = 0
+  integer :: qmckl_wf_stride = 0
+  integer :: qmckl_wf_offset = 0
 
   !> Flag to enable QMCkl-based orbital calculations.
   logical                :: use_qmckl_orbitals = .True.
@@ -58,21 +54,33 @@ module qmckl_data
   !> Flag to enable QMCkl-based Jastrow factor calculations.
   logical                :: use_qmckl_jastrow = .True.
 
-  public :: qmckl_no_ctx_max, qmckl_no_ctx, qmckl_ctx, use_qmckl_orbitals, use_qmckl_jastrow
   save
+
+contains
+
+  subroutine destroy_qmckl_contexts()
+    use error, only: fatal_error
+    integer :: role, iwf
+    integer(qmckl_exit_code) :: rc
+
+    if (.not. allocated(qmckl_ctx)) return
+    do iwf = 1, size(qmckl_ctx, 2)
+      do role = 1, size(qmckl_ctx, 1)
+        if (qmckl_ctx(role, iwf) == QMCKL_NULL_CONTEXT) cycle
+        rc = qmckl_context_destroy(qmckl_ctx(role, iwf))
+        if (rc /= QMCKL_SUCCESS) call fatal_error('Error destroying a QMCkl context')
+      enddo
+    enddo
+    deallocate(qmckl_ctx)
+    qmckl_no_ctx = 0
+    qmckl_orbital_roles = 0
+    qmckl_wf_stride = 0
+    qmckl_wf_offset = 0
+  end subroutine
 
 #else
 
   implicit none
-
-  !> Maximum number of QMCkl contexts (0 when library not available).
-  integer, parameter :: qmckl_no_ctx_max = 0
-
-  !> Dummy context array when QMCkl is not available.
-  integer :: qmckl_ctx(1) = 0
-
-  !> Number of QMCkl contexts (0 when library not available).
-  integer :: qmckl_no_ctx = 0
 
   !> QMCkl success return code (stub when library not available).
   integer :: QMCKL_SUCCESS = 0
@@ -83,7 +91,6 @@ module qmckl_data
   !> Flag indicating QMCkl Jastrow is disabled (library not available).
   logical :: use_qmckl_jastrow = .False.
 
-  public :: qmckl_no_ctx_max, qmckl_no_ctx, qmckl_ctx, use_qmckl_orbitals, use_qmckl_jastrow, QMCKL_SUCCESS
   save
 
 #endif

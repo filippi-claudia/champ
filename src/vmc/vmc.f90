@@ -26,6 +26,9 @@ contains
       use pseudo,  only: nloc
       use rotqua_mod, only: rotqua
       use strech_mod, only: setup_force
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+      use trexio_read_data, only: prepare_qmckl
+#endif
       use system,  only: nelec
       use m_force_analytic, only: current_block
       use custom_broadcast, only: bcast
@@ -53,6 +56,10 @@ contains
         nwftype=1
         iwftype(1)=1
       endif
+
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+      call prepare_qmckl()
+#endif
 
 ! initialize the walker configuration
       call mc_configs_start

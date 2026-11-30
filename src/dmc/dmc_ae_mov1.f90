@@ -75,6 +75,8 @@
 
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
       use qmckl_data
+      use error, only: fatal_error
+      use jastrow_qmckl_mod, only: jastrow_accept_qmckl
 #endif
 
       implicit none
@@ -186,7 +188,8 @@
       do iw=1,nwalk
         ! Loop over primary walker
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)        
-        rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx), 'N', nelec*1_8, xold_dmc(:,:,iw,1), nelec*3_8)
+        rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx, 1), 'N', nelec*1_8, xold_dmc(:,:,iw,1), nelec*3_8)
+        if (rc /= QMCKL_SUCCESS) call fatal_error('QMCkl could not set DMC walker coordinates')
 #endif
 
         call distances(0,xold_dmc(1,1,iw,1))
@@ -522,7 +525,7 @@
           iacc_elec(i)=0
           if(random_dp().lt.p) then
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
+            rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx, 1))
 #endif
             iaccept=1
             nacc=nacc+1

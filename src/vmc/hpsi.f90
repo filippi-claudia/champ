@@ -48,6 +48,9 @@ contains
     use velocity_jastrow, only: vj
     use vmc_mod, only: nbjx, nwftypejas, stoj, stobjx, stoo
     use ycompact, only: ymat
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+    use qmckl_data, only: qmckl_wf_offset, qmckl_wf_stride
+#endif
 
     implicit none
 
@@ -84,7 +87,11 @@ contains
     if (ipr .ge. 3) write(ounit,'(''pe_loc before nonloc_pot'',9f12.5)') pe_local
 
     ! Get contribution from Jastrow and derivatives with respect to parameters and nuclei.
+    iwf = 1
     if (nforce .gt. 1) iwf = iwftype(ifr)
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+    qmckl_wf_offset = (ifr - 1) * qmckl_wf_stride
+#endif
 
     call jastrow_factor(coord, vj, d2j, psij, ifr)
 
@@ -230,6 +237,9 @@ contains
       call prop_compute(coord)
     endif
 
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+    qmckl_wf_offset = 0
+#endif
   end subroutine hpsi
 
   subroutine add_external_potential_contributions(coord, pe_local)

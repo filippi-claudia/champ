@@ -2,7 +2,7 @@ module deriv_jastrow_qmckl_mod
   contains
     !> Calculates the Jastrow factor AND its derivative.
     !> One shoul consider calculating the value and derivative in separate subroutines
-    subroutine deriv_jastrow4_qmckl(x,fjo,d2o,fsumo,g,d2g,gvalue)
+    subroutine deriv_jastrow4_qmckl(context,x,fjo,d2o,fsumo,g,d2g,gvalue)
       use cuspmat4, only: iwc4, nterms
       use da_jastrow, only: da_d2j, da_j, da_vj
       use error, only: fatal_error
@@ -17,6 +17,8 @@ module deriv_jastrow_qmckl_mod
       use system,  only: nctype, nelec, ncent
       use vardep,  only: cdep, iwdepend, nvdepend
       implicit none
+
+      integer(qmckl_context), intent(in) :: context
 
       real(dp), intent(in) , dimension(3, nelec) :: x
       real(dp), intent(out), dimension(3, nelec) :: fjo
@@ -65,50 +67,50 @@ module deriv_jastrow_qmckl_mod
       enddo
     
       ! Set the electron coordinates
-      rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx), 'N', 1_8*nelec, x, 3_8*nelec)
+      rc = qmckl_set_point(context, 'N', 1_8*nelec, x, 3_8*nelec)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error setting QMCkl Jastrow x-coords.')
 
       ! Calculate the contributions to the Jastrow
-      rc = qmckl_get_jastrow_champ_factor_ee(qmckl_ctx(qmckl_no_ctx), jee, 1_8)
+      rc = qmckl_get_jastrow_champ_factor_ee(context, jee, 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e Jastrow.')
 
-      rc = qmckl_get_jastrow_champ_factor_en(qmckl_ctx(qmckl_no_ctx), jen, 1_8)
+      rc = qmckl_get_jastrow_champ_factor_en(context, jen, 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow.')
 
-      rc = qmckl_get_jastrow_champ_factor_een(qmckl_ctx(qmckl_no_ctx), jeen, 1_8)
+      rc = qmckl_get_jastrow_champ_factor_een(context, jeen, 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow.')
 
       ! Calculate Jastrow gradients and laplacians
-      rc = qmckl_get_jastrow_champ_factor_en_gl(qmckl_ctx(qmckl_no_ctx), jen_gl, 1_8*4*nelec)
+      rc = qmckl_get_jastrow_champ_factor_en_gl(context, jen_gl, 1_8*4*nelec)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow.')
       
-      rc = qmckl_get_jastrow_champ_factor_ee_gl(qmckl_ctx(qmckl_no_ctx), jee_gl, 1_8*4*nelec)
+      rc = qmckl_get_jastrow_champ_factor_ee_gl(context, jee_gl, 1_8*4*nelec)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e Jastrow.')
 
-      rc = qmckl_get_jastrow_champ_factor_een_gl(qmckl_ctx(qmckl_no_ctx), jeen_gl, 1_8*4*nelec)
+      rc = qmckl_get_jastrow_champ_factor_een_gl(context, jeen_gl, 1_8*4*nelec)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow.')
 
       ! Actual calculations of the derivatives to the paramaters
-      rc = qmckl_get_jastrow_champ_factor_en_pderiv(qmckl_ctx(qmckl_no_ctx), deriv_a, nctype*(norda + 1) * 1_8)
+      rc = qmckl_get_jastrow_champ_factor_en_pderiv(context, deriv_a, nctype*(norda + 1) * 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting e-n Jastrow Parameter derivatives.')
 
-      rc = qmckl_get_jastrow_champ_factor_ee_pderiv(qmckl_ctx(qmckl_no_ctx), deriv_b, (nordb + 1) * 1_8)
+      rc = qmckl_get_jastrow_champ_factor_ee_pderiv(context, deriv_b, (nordb + 1) * 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting e-e Jastrow Parameter derivatives.')
       
       if (nterms.gt.0) then
-        rc = qmckl_get_jastrow_champ_factor_een_pderiv(qmckl_ctx(qmckl_no_ctx), deriv_c, nterms * nctype * 1_8)
+        rc = qmckl_get_jastrow_champ_factor_een_pderiv(context, deriv_c, nterms * nctype * 1_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting e-e-n Jastrow Parameter derivatives.')
       endif
 
       ! Calculation of the parameter derivatives of the gradient and Laplacian
-      rc = qmckl_get_jastrow_champ_factor_en_gl_pderiv(qmckl_ctx(qmckl_no_ctx), gl_deriv_a, 4 * nelec * (norda + 1) * nctype * 1_8)
+      rc = qmckl_get_jastrow_champ_factor_en_gl_pderiv(context, gl_deriv_a, 4 * nelec * (norda + 1) * nctype * 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting e-n Jastrow Parameter derivatives of the gradient and Laplacian.')
 
-      rc = qmckl_get_jastrow_champ_factor_ee_gl_pderiv(qmckl_ctx(qmckl_no_ctx), gl_deriv_b, 4 * nelec * (nordb + 1) * 1_8)
+      rc = qmckl_get_jastrow_champ_factor_ee_gl_pderiv(context, gl_deriv_b, 4 * nelec * (nordb + 1) * 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting e-e Jastrow Parameter derivatives of the gradient and Laplacian.')
 
       if (nterms .gt. 0) then
-        rc = qmckl_get_jastrow_champ_factor_een_gl_pderiv(qmckl_ctx(qmckl_no_ctx), gl_deriv_c, 4 * nelec * nterms * nctype * 1_8)
+        rc = qmckl_get_jastrow_champ_factor_een_gl_pderiv(context, gl_deriv_c, 4 * nelec * nterms * nctype * 1_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting e-e-n Jastrow Parameter derivatives of the gradient and Laplacian.')
       endif 
 
@@ -228,22 +230,22 @@ module deriv_jastrow_qmckl_mod
 
       if (iforce_analy.eq.1) then
 
-        rc = qmckl_get_forces_jastrow_en(qmckl_ctx(qmckl_no_ctx), da_j_en, ncent*3_8)
+        rc = qmckl_get_forces_jastrow_en(context, da_j_en, ncent*3_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow forces.')
 
-        rc = qmckl_get_forces_jastrow_een(qmckl_ctx(qmckl_no_ctx), da_j_een, ncent*3_8)
+        rc = qmckl_get_forces_jastrow_een(context, da_j_een, ncent*3_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow forces.')
 
-        rc = qmckl_get_forces_jastrow_en_g(qmckl_ctx(qmckl_no_ctx), da_vj_en, 3_8*nelec*ncent*3_8)
+        rc = qmckl_get_forces_jastrow_en_g(context, da_vj_en, 3_8*nelec*ncent*3_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow gradient forces.')
 
-        rc = qmckl_get_forces_jastrow_een_g(qmckl_ctx(qmckl_no_ctx), da_vj_een, 3_8*nelec*ncent*3_8)
+        rc = qmckl_get_forces_jastrow_een_g(context, da_vj_een, 3_8*nelec*ncent*3_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow gradient forces.')
 
-        rc = qmckl_get_forces_jastrow_en_l(qmckl_ctx(qmckl_no_ctx), da_d2j_en, 3_8*ncent)
+        rc = qmckl_get_forces_jastrow_en_l(context, da_d2j_en, 3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow Laplacian forces.')
 
-        rc = qmckl_get_forces_jastrow_een_l(qmckl_ctx(qmckl_no_ctx), da_d2j_een, 3_8*ncent)
+        rc = qmckl_get_forces_jastrow_een_l(context, da_d2j_een, 3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow Laplacian forces.')
 
         da_j = 0.d0
@@ -265,7 +267,7 @@ module deriv_jastrow_qmckl_mod
 
 !--------------------------------------------------------------------------------------
     !> Calculates the single electron move one body Jastrow factor and its derivative
-    subroutine deriv_jastrowe_qmckl(iel,x,fjn,d2n,fsumn,dpsij_ratio,iflag)
+    subroutine deriv_jastrowe_qmckl(context,iel,x,fjn,d2n,fsumn,dpsij_ratio,iflag)
       use cuspmat4, only: iwc4, nterms
       use error, only: fatal_error
       use jaspointer, only: npoint
@@ -278,6 +280,8 @@ module deriv_jastrow_qmckl_mod
       use system,  only: nctype, nelec
       use vardep,  only: cdep, iwdepend, nvdepend
       implicit none
+
+      integer(qmckl_context), intent(in) :: context
       integer                          , intent(in) :: iel
       real(dp), dimension(3)           , intent(in) :: x
       real(dp), dimension(3, nelec)    , intent(out) :: fjn
@@ -320,28 +324,28 @@ module deriv_jastrow_qmckl_mod
       dpsij_ratio = 0.d0
 
       ! Set the position after the single electron move
-      rc = qmckl_set_single_point(qmckl_ctx(qmckl_no_ctx), 'N', iel*1_8, x, 3_8)
+      rc = qmckl_set_single_point(context, 'N', iel*1_8, x, 3_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error setting single point.')
 
       ! Calcculate the single electron Jastrow value
-      rc = qmckl_get_jastrow_champ_single_en(qmckl_ctx(qmckl_no_ctx), jen, 1_8)
+      rc = qmckl_get_jastrow_champ_single_en(context, jen, 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow.')
 
-      rc = qmckl_get_jastrow_champ_single_ee(qmckl_ctx(qmckl_no_ctx), jee, 1_8)
+      rc = qmckl_get_jastrow_champ_single_ee(context, jee, 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e Jastrow.')
 
-      rc = qmckl_get_jastrow_champ_single_een(qmckl_ctx(qmckl_no_ctx), jeen, 1_8)
+      rc = qmckl_get_jastrow_champ_single_een(context, jeen, 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow.')
 
       ! Actual calculations of the derivatives to the paramaters
-      rc = qmckl_get_jastrow_champ_single_en_pderiv(qmckl_ctx(qmckl_no_ctx), sderiv_a, (norda + 1) * nctype * 1_8)
+      rc = qmckl_get_jastrow_champ_single_en_pderiv(context, sderiv_a, (norda + 1) * nctype * 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow single move parameter derivative.')
 
-      rc = qmckl_get_jastrow_champ_single_ee_pderiv(qmckl_ctx(qmckl_no_ctx), sderiv_b, (nordb + 1) * 1_8)
+      rc = qmckl_get_jastrow_champ_single_ee_pderiv(context, sderiv_b, (nordb + 1) * 1_8)
       if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e Jastrow single move parameter derivative.')
 
       if (nterms .gt. 0) then
-        rc = qmckl_get_jastrow_champ_single_een_pderiv(qmckl_ctx(qmckl_no_ctx), sderiv_c, nterms * nctype * 1_8)
+        rc = qmckl_get_jastrow_champ_single_een_pderiv(context, sderiv_c, nterms * nctype * 1_8)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow single move parameter derivative.')
       endif
 
@@ -427,21 +431,21 @@ module deriv_jastrow_qmckl_mod
       ! Calculate derivatives (if necessary)
       if (iflag .ge. 1) then
 
-        rc = qmckl_get_jastrow_champ_single_ee_gl(qmckl_ctx(qmckl_no_ctx), jee_gl, 1_8*4*nelec)
+        rc = qmckl_get_jastrow_champ_single_ee_gl(context, jee_gl, 1_8*4*nelec)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e Jastrow gl.')
         
-        rc = qmckl_get_jastrow_champ_single_en_gl(qmckl_ctx(qmckl_no_ctx), jen_gl, 1_8*4*nelec)
+        rc = qmckl_get_jastrow_champ_single_en_gl(context, jen_gl, 1_8*4*nelec)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-n Jastrow gl.')
         
         if (iflag .eq. 1) then
-          rc = qmckl_get_jastrow_champ_single_een_gl(qmckl_ctx(qmckl_no_ctx), jeen_gl, 1_8*4*nelec)
+          rc = qmckl_get_jastrow_champ_single_een_gl(context, jeen_gl, 1_8*4*nelec)
           if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow gl.')
 
           do i = 1, nelec
             d2n = d2n + jeen_gl(i+nelec*3)
           enddo
         elseif (iflag .eq. 2) then
-          rc = qmckl_get_jastrow_champ_single_een_g(qmckl_ctx(qmckl_no_ctx), jeen_gl, 1_8*4*nelec)
+          rc = qmckl_get_jastrow_champ_single_een_g(context, jeen_gl, 1_8*4*nelec)
           if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl e-e-n Jastrow g.')
         else 
           call fatal_error('Error in deriv_jastrowe_qmckl: iflag greater than 2 does not existe')

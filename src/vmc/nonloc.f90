@@ -805,7 +805,10 @@ contains
       
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
       real(dp), dimension(3,ncent) :: da_single_een, da_single_en
+      integer(qmckl_context) :: context
       integer :: rc
+
+      if (use_qmckl_jastrow) context = qmckl_ctx(qmckl_no_ctx, qmckl_wf_offset+iwfjas)
 
       if(.not.use_qmckl_jastrow) then
 #endif
@@ -836,11 +839,11 @@ contains
     if(use_qmckl_jastrow) then
 
       if(iforce_analy.eq.1) then
-        call jastrowe_qmckl(iel, xquad(:,iq),fjn,d2n,fsumn,2)
+        call jastrowe_qmckl(context, iel, xquad(:,iq),fjn,d2n,fsumn,2)
 
-        rc = qmckl_get_forces_jastrow_single_en(qmckl_ctx(qmckl_no_ctx), da_single_en, 3_8*ncent)
+        rc = qmckl_get_forces_jastrow_single_en(context, da_single_en, 3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl Jastrow single en force.')
-        rc = qmckl_get_forces_jastrow_single_een(qmckl_ctx(qmckl_no_ctx), da_single_een, 3_8*ncent)
+        rc = qmckl_get_forces_jastrow_single_een(context, da_single_een, 3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCkl Jastrow single een force.')
         do ic=1,ncent
           do k=1,3
@@ -848,11 +851,11 @@ contains
           enddo
         enddo
         do k=1,3
-          vjn(k,iq)=fjn(k,iel)+fjo(k,iel,1)
+          vjn(k,iq)=fjn(k,iel)+fjo(k,iel,iwfjas)
         enddo
 
       else
-        call jastrowe_qmckl(iel, xquad(:,iq),fjn,d2n,fsumn,0)
+        call jastrowe_qmckl(context, iel, xquad(:,iq),fjn,d2n,fsumn,0)
 
       endif
 

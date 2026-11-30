@@ -46,7 +46,7 @@ subroutine orbitals_qmckl_periodic(x,rvec_en,r_en)
     if (.not. allocated(auxddorb)) allocate (auxddorb(norb+nadorb))
 
     ! get number of atomic orbitals
-    rc = qmckl_get_ao_basis_ao_num(qmckl_ctx(qmckl_no_ctx-1), na8)
+    rc = qmckl_get_ao_basis_ao_num(qmckl_ctx(1, qmckl_wf_offset+1), na8)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error getting mo_num from QMCkl'
         stop
@@ -72,14 +72,14 @@ subroutine orbitals_qmckl_periodic(x,rvec_en,r_en)
     enddo
 
     ! Send electron coordinates to QMCkl to compute the MOs at these positions
-    rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx-1), 'N', nelec*1_8, xelec, nelec*3_8)
+    rc = qmckl_set_point(qmckl_ctx(1, qmckl_wf_offset+1), 'N', nelec*1_8, xelec, nelec*3_8)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error setting electron coordinates in QMCkl'
         stop
     end if
 
     ! computing aos zero image
-    rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(qmckl_no_ctx-1), ao_qmckl, nbasis*5_8*nelec)
+    rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1, qmckl_wf_offset+1), ao_qmckl, nbasis*5_8*nelec)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error getting AOs from QMCkl zero image'
     endif
@@ -98,17 +98,17 @@ subroutine orbitals_qmckl_periodic(x,rvec_en,r_en)
             enddo
 
             ! send electron images coordinates
-            rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx-1), 'N', 1_8*nelec, xqmckl, 3_8*nelec)
+            rc = qmckl_set_point(qmckl_ctx(1, qmckl_wf_offset+1), 'N', 1_8*nelec, xqmckl, 3_8*nelec)
             if (rc /= QMCKL_SUCCESS) then
                 print *, 'Error setting electron coords orbitalse'
-                call qmckl_last_error(qmckl_ctx(qmckl_no_ctx-1),err_message,1024*1_8)
+                call qmckl_last_error(qmckl_ctx(1, qmckl_wf_offset+1),err_message,1024*1_8)
                 print *, trim(err_message)
                 call abort()
             end if
 
             ao_vgl_qmckl=0.d0
             ! computing aos for the given image
-            rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(qmckl_no_ctx-1), ao_vgl_qmckl, nbasis*5_8*nelec)
+            rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1, qmckl_wf_offset+1), ao_vgl_qmckl, nbasis*5_8*nelec)
             if (rc /= QMCKL_SUCCESS) then
                 print *, 'Error getting AOs from QMCkl zero image'
             endif
@@ -304,7 +304,7 @@ subroutine orbitalse_qmckl_periodic(iel,x,rvec_en,r_en,iflag)
     implicit none
 
     integer :: iel, iflag, iorb, m
-    integer :: k, j, ictx
+    integer :: k, j
 
     real(dp), dimension(3,*) :: x
     real(dp), dimension(3,nelec,ncent_tot) :: rvec_en
@@ -320,14 +320,8 @@ subroutine orbitalse_qmckl_periodic(iel,x,rvec_en,r_en,iflag)
     real(dp), dimension(3,n_images) :: xqmckl
     real(dp) :: rnorm
 
-    if (iflag .eq. 0) then
-        ictx = 1
-    else
-        ictx = 2
-    end if
-
     ! get number of atomic orbitals
-    rc = qmckl_get_ao_basis_ao_num(qmckl_ctx(ictx), na8)
+    rc = qmckl_get_ao_basis_ao_num(qmckl_ctx(1, qmckl_wf_offset+1), na8)
     if (rc /= QMCKL_SUCCESS) then
        print *, 'Error getting mo_num from QMCkl'
        stop
@@ -348,16 +342,16 @@ subroutine orbitalse_qmckl_periodic(iel,x,rvec_en,r_en,iflag)
     call find_image_pbc(xiel,rnorm)
 
     ! set one electron coordinates
-    rc = qmckl_set_point(qmckl_ctx(ictx), 'N', 1_8, xiel, 3_8)
+    rc = qmckl_set_point(qmckl_ctx(1, qmckl_wf_offset+1), 'N', 1_8, xiel, 3_8)
     if (rc /= QMCKL_SUCCESS) then
        print *, 'Error setting electron coords orbitalse'
-       call qmckl_last_error(qmckl_ctx(ictx),err_message,1024*1_8)
+       call qmckl_last_error(qmckl_ctx(1, qmckl_wf_offset+1),err_message,1024*1_8)
        print *, trim(err_message)
        call abort()
     end if
 
     ! computing aos zero image
-    rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(ictx), ao_qmckl, nbasis*5_8)
+    rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1, qmckl_wf_offset+1), ao_qmckl, nbasis*5_8)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error getting AOs from QMCkl zero image'
     endif
@@ -376,15 +370,15 @@ subroutine orbitalse_qmckl_periodic(iel,x,rvec_en,r_en,iflag)
         enddo
 
         ! send coordinates
-        rc = qmckl_set_point(qmckl_ctx(ictx), 'N', 1_8*n_images, xqmckl, 3_8*n_images)
+        rc = qmckl_set_point(qmckl_ctx(1, qmckl_wf_offset+1), 'N', 1_8*n_images, xqmckl, 3_8*n_images)
         if (rc /= QMCKL_SUCCESS) then
             print *, 'Error setting electron coords orbitalse'
-            call qmckl_last_error(qmckl_ctx(ictx),err_message,1024*1_8)
+            call qmckl_last_error(qmckl_ctx(1, qmckl_wf_offset+1),err_message,1024*1_8)
             print *, trim(err_message)
             call abort()
         end if
 
-        rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(ictx), ao_vgl_qmckl, nbasis*n_images*5_8)
+        rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1, qmckl_wf_offset+1), ao_vgl_qmckl, nbasis*n_images*5_8)
         if (rc /= QMCKL_SUCCESS) then
             print *, 'Error getting AOs from QMCkl'
         endif
@@ -522,7 +516,7 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
     implicit none
 
     integer :: ic, iq
-    integer :: iorb, k, m, m0, nxquad, iwforb
+    integer :: iorb, k, m, m0, nxquad, iwforb, kcoef
     integer :: nadorb_sav
 
     real(dp), dimension(3,*) :: xquad
@@ -549,10 +543,9 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
 
     if(ioptorb.eq.0.or.(method(1:3).ne.'lin'.and.i_sr_rescale.eq.0)) nadorb=0
 
-    if(nwftypeorb.gt.1) iwf=1
 
     ! get number of atomic orbitals
-    rc = qmckl_get_ao_basis_ao_num(qmckl_ctx(1), na8)
+    rc = qmckl_get_ao_basis_ao_num(qmckl_ctx(1, qmckl_wf_offset+1), na8)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error getting mo_num from QMCkl'
         stop
@@ -576,14 +569,14 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
     enddo
     
     ! Send electron coordinates to QMCkl to compute the MOs at these positions
-    rc = qmckl_set_point(qmckl_ctx(1), 'N', nxquad*1_8, xqmckl, nxquad*3_8)
+    rc = qmckl_set_point(qmckl_ctx(1, qmckl_wf_offset+1), 'N', nxquad*1_8, xqmckl, nxquad*3_8)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error setting electron coordinates QMCkl orbitals_quad'
         stop
     end if
     
     ! computing ao's zero image
-    rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1), ao_qmckl, nxquad*5_8*nbasis)
+    rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1, qmckl_wf_offset+1), ao_qmckl, nxquad*5_8*nbasis)
     if (rc /= QMCKL_SUCCESS) then
         print *, 'Error getting AOs from QMCkl zero image'
     endif
@@ -606,16 +599,16 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
             enddo
     
             ! send coordinates of xquad image
-            rc = qmckl_set_point(qmckl_ctx(1), 'N', 1_8*nxquad, xqmckl_i, 3_8*nxquad)
+            rc = qmckl_set_point(qmckl_ctx(1, qmckl_wf_offset+1), 'N', 1_8*nxquad, xqmckl_i, 3_8*nxquad)
             if (rc /= QMCKL_SUCCESS) then
                 print *, 'Error electron coords orbitals quad'
-                call qmckl_last_error(qmckl_ctx(1),err_message,1024*1_8)
+                call qmckl_last_error(qmckl_ctx(1, qmckl_wf_offset+1),err_message,1024*1_8)
                 print *, trim(err_message)
                 call abort()
             end if
     
             ! computing aos for the given image
-            rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1),ao_vgl_qmckl, nxquad*5_8*nbasis)
+            rc = qmckl_get_ao_basis_ao_vgl_inplace(qmckl_ctx(1, qmckl_wf_offset+1),ao_vgl_qmckl, nxquad*5_8*nbasis)
             if (rc /= QMCKL_SUCCESS) then
                 print *, 'Error getting AOs from QMCkl zero image'
             endif
@@ -651,7 +644,8 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
     if(allocated(xqmckl)) deallocate(xqmckl)
     if(allocated(xqmckl_i)) deallocate(xqmckl_i)
 
-    if(nwftypeorb.gt.1) iwf=iwforb
+    kcoef = iwf
+    if (nwftypeorb > 1) kcoef = iwforb
 
     do iq=1,nxquad
     
@@ -661,7 +655,7 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
         do iorb=1,norb+nadorb
             orbn(iorb,iq)=0.d0
             do m=1,nbasis
-                orbn(iorb,iq)=orbn(iorb,iq)+coef(m,iorb,iwf)*phin(m,iq)
+                orbn(iorb,iq)=orbn(iorb,iq)+coef(m,iorb,kcoef)*phin(m,iq)
             enddo
         enddo
 #else
@@ -669,7 +663,7 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
             orbn(iorb,iq)=0.d0
             do m0=1,n0_nbasis(iq)
                 m=n0_ibasis(m0,iq)
-                orbn(iorb,iq)=orbn(iorb,iq)+coef(m,iorb,iwf)*phin(m,iq)
+                orbn(iorb,iq)=orbn(iorb,iq)+coef(m,iorb,kcoef)*phin(m,iq)
             enddo
         enddo
 #endif
@@ -685,7 +679,7 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
                 do ic=1,ncent
                     do k=1,3
                         do m=ibas0(ic),ibas1(ic)
-                            da_orbn(iorb,k,iq,ic)=da_orbn(iorb,k,iq,ic)-coef(m,iorb,iwf)*dphin(m,iq,k)
+                            da_orbn(iorb,k,iq,ic)=da_orbn(iorb,k,iq,ic)-coef(m,iorb,kcoef)*dphin(m,iq,k)
                         enddo
                     enddo
                 enddo
@@ -694,7 +688,7 @@ subroutine orbitals_quad_qmckl_periodic(nxquad,xquad,rvec_en,r_en,orbn,dorbn,da_
                     m=n0_ibasis(m0,iq)
                     ic=n0_ic(m0,iq)
                     do k=1,3
-                        da_orbn(iorb,k,iq,ic)=da_orbn(iorb,k,iq,ic)-coef(m,iorb,iwf)*dphin(m,iq,k)
+                        da_orbn(iorb,k,iq,ic)=da_orbn(iorb,k,iq,ic)-coef(m,iorb,kcoef)*dphin(m,iq,k)
                     enddo
                 enddo
 #endif

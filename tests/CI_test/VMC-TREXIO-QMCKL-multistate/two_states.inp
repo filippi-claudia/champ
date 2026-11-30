@@ -1,0 +1,39 @@
+%module general
+    title           'HNO VMC with two orbital and Jastrow sets'
+    pool            './nitroxyl/pool/'
+    pseudopot       BFD
+    basis           BFD
+    weights         [ 1.0d0, 1.0d0 ]
+    weights_guiding [ 1.0d0, 1.0d0 ]
+    mode            vmc_one_mpi
+    anorm           [ 1.0d0, 0.32154638 ]
+    nstates         2
+    use_qmckl_orbitals .true.
+    use_qmckl_jastrow  .true.
+%endmodule
+
+%module mstates
+    iguiding        2
+    iefficiency     1
+%endmodule
+
+load trexio          nitroxyl/cas129.hdf5
+load molecule        $pool/champ_v2_cas129_geom.xyz
+load basis_num_info  $pool/champ_v3_cas129_basis_pointers.bfinfo
+load determinants    nitroxyl/start.det
+load orbitals        nitroxyl/start.orb
+load jastrow         nitroxyl/start.jas
+load jastrow_der     nitroxyl/jastrow.der
+load symmetry        nitroxyl/symmetry.sym
+
+%module electrons
+    nup           6
+    nelec         12
+%endmodule
+
+%module blocking_vmc
+    vmc_nstep     20
+    vmc_nblk      150
+    vmc_nblkeq    2
+    vmc_nconf_new 0
+%endmodule

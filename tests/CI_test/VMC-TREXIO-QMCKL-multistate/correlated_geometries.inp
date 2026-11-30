@@ -1,0 +1,31 @@
+%module general
+    title           'Water VMC correlated sampling at two geometries'
+    pool            './water/pool/'
+    mode            vmc_one_mpi
+    pseudopot       ccECP
+    nforce          2
+    istrech         2
+    use_qmckl_orbitals .true.
+    use_qmckl_jastrow  .true.
+%endmodule
+
+load trexio         water/water.hdf5
+load jastrow        water/jastrow.jas
+load determinants   water/single.det
+
+%block forces
+    1 1
+     0.00 0.0 0.00
+     0.00 0.0 0.00
+     0.00 0.0 0.00
+     0.00 0.0 0.00
+    -0.45 0.0 0.30
+     0.00 0.0 0.00
+%endblock
+
+%module blocking_vmc
+    vmc_nstep     20
+    vmc_nblk      150
+    vmc_nblkeq    2
+    vmc_nconf_new 0
+%endmodule

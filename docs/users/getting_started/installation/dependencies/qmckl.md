@@ -186,6 +186,17 @@ cmake -S. -Bbuild -DENABLE_TREXIO=ON -DENABLE_QMCKL=ON
 
 Look for confirmation messages in CMake output.
 
+## Multiple States and Correlated Sampling
+
+In a TREXIO-backed run, `use_qmckl_orbitals` and `use_qmckl_jastrow` select
+the QMCkl kernels. Multistate VMC uses the existing `orbitals_to_states`
+and `jastrows_to_states` mappings. States that share a parameter set share
+its context. Correlated sampling gives each geometry its own contexts and
+requires a QMCkl build that can update nuclear coordinates loaded from TREXIO.
+
+QMCkl Jastrow evaluation supports `ijas=4` and `isc=2`. Multistate analytic
+forces use CHAMP's native kernels.
+
 ## HPC Systems
 
 On HPC systems, QMCkl might be available as a module:

@@ -54,7 +54,7 @@ contains
       end if ! use_qmckl_orbitals
 #endif
 
-      if(iforce_analy.eq.1) call da_orbitals
+      if(iforce_analy.eq.1) call da_orbitals(x)
 
       if(ipr.ge.0) then
         do j=1,nwftypeorb
@@ -75,7 +75,7 @@ contains
       end subroutine orbitals
 !------------------------------------------------------------------------------------
 
-      subroutine da_orbitals
+      subroutine da_orbitals(x)
 
       use system, only: ncent, nelec
       use da_orbval, only: da_d2orb, da_dorb, da_orb
@@ -96,6 +96,7 @@ contains
 
       integer :: ibasis, i, ic, ielec, j, k
       integer :: l, m, n
+      real(dp), intent(in) :: x(3,*)
 
       real(dp), allocatable :: tphin(:,:)
       real(dp), allocatable :: t2phin_all(:,:)
@@ -105,6 +106,7 @@ contains
 
 
       integer(qmckl_exit_code) :: rc
+      integer(qmckl_context) :: context
 
       real(dp), dimension(:,:,:,:),allocatable :: da_orb_two
       real(dp), dimension(:,:,:,:,:),allocatable :: da_dorb_two
@@ -112,17 +114,21 @@ contains
 
       if (use_qmckl_orbitals) then
 
+        context = qmckl_ctx(1, qmckl_wf_offset+1)
+        rc = qmckl_set_point(context, 'N', nelec*1_8, x, nelec*3_8)
+        if (rc /= QMCKL_SUCCESS) call fatal_error('Error setting QMCkl points for orbital forces')
+
         allocate(da_dorb_two(norb, 3, nelec, 3, ncent))
         allocate(da_orb_two(norb, 3, nelec, ncent))
         allocate(da_d2orb_two(norb, nelec, 3, ncent))
 
-        rc = qmckl_get_forces_mo_value_inplace(qmckl_ctx(1), da_orb_two, nelec*norb*3_8*ncent)
+        rc = qmckl_get_forces_mo_value_inplace(context, da_orb_two, nelec*norb*3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCKL forces of MO values.')
 
-        rc = qmckl_get_forces_mo_g_inplace(qmckl_ctx(1), da_dorb_two, 3*nelec*norb*3_8*ncent)
+        rc = qmckl_get_forces_mo_g_inplace(context, da_dorb_two, 3*nelec*norb*3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCKL forces of MO gradients/')
 
-        rc = qmckl_get_forces_mo_l(qmckl_ctx(1), da_d2orb_two, nelec*norb*3_8*ncent)
+        rc = qmckl_get_forces_mo_l(context, da_d2orb_two, nelec*norb*3_8*ncent)
         if (rc /= QMCKL_SUCCESS) call fatal_error('Error getting QMCKL forces of MO laplacian.')
 
         do ic = 1, ncent

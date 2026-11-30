@@ -57,11 +57,12 @@
 
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
       use qmckl_data
+      use jastrow_qmckl_mod, only: jastrow_accept_qmckl
 #endif
 
       implicit none
 
-      integer :: i, iab, ic, iel, iflag_dn, iflag_up, ijas1, rc
+      integer :: i, iab, ic, iel, iflag_dn, iflag_up, ijas1
       integer :: ifr, ii, ipass, irun, istate
       integer :: j, jel, k, iph
       real(dp) :: ajacob, distance_node, dmin1
@@ -209,9 +210,7 @@
 ! Note when one electron moves the velocity on all electrons change.
       if (random_dp().lt.p) then
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-        if (use_qmckl_jastrow) then
-          rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
-        endif
+        if (use_qmckl_jastrow) call jastrow_accept_qmckl()
 #endif
         if (ibackflow.gt.0) then
           call backflow_accept(i)

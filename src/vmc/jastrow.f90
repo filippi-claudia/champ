@@ -30,6 +30,9 @@ contains
 
       implicit none
 
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+      integer(qmckl_context) :: context
+#endif
       integer :: i, j, jwf, ifr
       real(dp) :: psij_per, d2_per
       real(dp), dimension(3, *) :: x
@@ -69,6 +72,24 @@ contains
 !     psij_per=0.d0
 !     d2_per=0.d0
 !     v_per=0.d0
+
+#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)
+      if (use_qmckl_jastrow) then
+        do jwf = 1, nwftypejas
+          context = qmckl_ctx(qmckl_no_ctx, qmckl_wf_offset+jwf)
+          if (ioptjas > 0 .and. ifr == 1) then
+            call deriv_jastrow4_qmckl(context, x, fjo(:,:,jwf), d2o(jwf), fsumo(jwf), &
+                                     g(:,:,:,jwf), d2g(:,jwf), gvalue(:,jwf))
+          else
+            call jastrow_qmckl(context, x, fjo(1,1,jwf), d2o(jwf), fsumo(jwf))
+          endif
+          psij(jwf) = fsumo(jwf) + psij_per
+          d2j(jwf) = d2o(jwf) + d2_per
+          v(:,:,jwf) = fjo(:,1:nelec,jwf) + v_per
+        enddo
+        return
+      endif
+#endif
 
 ! For multiple geometries, evaluate the geometry-selected Jastrow only.
       if (nforce.gt.1) then
@@ -111,16 +132,8 @@ contains
            else
             do jwf=1,nwftypejas
               iwf=jwf
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            if (use_qmckl_jastrow) then
-              call jastrow_qmckl(x,fjo(1,1,iwf),d2o(iwf),fsumo(iwf))
-            else
-#endif
               call jastrow_factor4(x,fjo(1,1,iwf),d2o(iwf),fsumo(iwf),fso(1,1,iwf), &
                    fijo(1,1,1,iwf),d2ijo(1,1,iwf))
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            end if ! use_qmckl_jastrow
-#endif
             enddo
           endif
          elseif(ioptjas.gt.0) then
@@ -136,18 +149,10 @@ contains
             do jwf=1,nwftypejas
               iwf=jwf
 
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            if (use_qmckl_jastrow) then
-              call deriv_jastrow4_qmckl(x,fjo(:,:,iwf),d2o(iwf),fsumo(iwf),g(:,:,:,iwf),d2g(:,iwf),gvalue(:,iwf))
-            else
-#endif
               call deriv_jastrow4(x,fjo(1,1,iwf),d2o(iwf),fsumo(iwf), &
                    fso(1,1,iwf),fijo(1,1,1,iwf), &
                    d2ijo(1,1,iwf),g(1,1,1,iwf),go(1,1,1,iwf), &
                    d2g(1,iwf),gvalue(1,iwf))
-#if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            end if ! use_qmckl_jastrow
-#endif
 
             enddo
           endif

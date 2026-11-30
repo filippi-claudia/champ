@@ -1,0 +1,72 @@
+{
+  "description": "QMCkl VMC with state-specific parameters and displaced nuclei",
+  "labels": ["VMC", "TREXIO", "QMCKL"],
+  "requires": ["trexio", "qmckl"],
+  "cases": [
+    {
+      "name": "two-states-np2",
+      "runs": [
+        {
+          "program": "vmc",
+          "input": "two_states.inp",
+          "output": "two_states.out",
+          "nproc": 2
+        }
+      ],
+      "checks": [
+        {
+          "type": "value",
+          "file": "two_states.out",
+          "match": "total E",
+          "occurrence": 1,
+          "value": -26.4897228,
+          "error": 0.010
+        },
+        {
+          "type": "value",
+          "file": "two_states.out",
+          "match": "total E",
+          "occurrence": 2,
+          "value": -26.3247255,
+          "error": 0.010
+        }
+      ]
+    },
+    {
+      "name": "correlated-geometries-np2",
+      "runs": [
+        {
+          "program": "vmc",
+          "input": "correlated_geometries.inp",
+          "output": "correlated_geometries.out",
+          "nproc": 2
+        }
+      ],
+      "checks": [
+        {
+          "type": "value",
+          "file": "correlated_geometries.out",
+          "match": "total E",
+          "occurrence": 1,
+          "value": -17.2252374,
+          "error": 0.008
+        },
+        {
+          "type": "value",
+          "file": "correlated_geometries.out",
+          "match": "total E",
+          "occurrence": 2,
+          "value": -17.1429581,
+          "error": 0.010
+        },
+        {
+          "type": "value",
+          "file": "correlated_geometries.out",
+          "match": "force",
+          "value": -0.07480134,
+          "error": 0.007
+        }
+      ]
+    }
+  ]
+}

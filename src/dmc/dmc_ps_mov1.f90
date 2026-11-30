@@ -78,6 +78,8 @@
 
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
       use qmckl_data
+      use error, only: fatal_error
+      use jastrow_qmckl_mod, only: jastrow_accept_qmckl
 #endif
 
       implicit none
@@ -184,7 +186,8 @@
         ! Loop over primary walker
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND)   
         if (use_qmckl_jastrow) then
-          rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx), 'N', nelec*1_8, xold_dmc(:,:,iw,1), nelec*3_8)
+          rc = qmckl_set_point(qmckl_ctx(qmckl_no_ctx, 1), 'N', nelec*1_8, xold_dmc(:,:,iw,1), nelec*3_8)
+          if (rc /= QMCKL_SUCCESS) call fatal_error('QMCkl could not set DMC walker coordinates')
         endif
 #endif
 
@@ -237,9 +240,7 @@
               call jassav(i,0)
               call detsav(i)
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-              if (use_qmckl_jastrow) then
-                rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
-              endif
+              if (use_qmckl_jastrow) call jastrow_accept_qmckl()
 #endif
               if (ibackflow.gt.0) then
                 call backflow_accept(i)
@@ -261,9 +262,7 @@
                     imove_up = imove_up - 1
                     imove_dn = imove_dn - 1
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-                    if (use_qmckl_jastrow) then
-                      rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
-                    endif
+                    if (use_qmckl_jastrow) call jastrow_accept_qmckl()
 #endif
                     if (ibackflow.gt.0) then
                       call backflow_accept(i)
@@ -422,9 +421,7 @@
           iacc_elec(i)=0
           if(random_dp().lt.p) then
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            if (use_qmckl_jastrow) then
-              rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
-            endif
+            if (use_qmckl_jastrow) call jastrow_accept_qmckl()
 #endif
             if (ibackflow.gt.0) then
               call backflow_accept(i)
@@ -744,9 +741,7 @@
             call walksav_det(iw)
             call walksav_jas(iw)
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-            if (use_qmckl_jastrow) then
-              rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
-            endif
+            if (use_qmckl_jastrow) call jastrow_accept_qmckl()
 #endif
             if (ibackflow.gt.0) then
               call backflow_accept(iel)
@@ -778,9 +773,7 @@
                   call walksav_jas(iw)
                   imove = 0
 #if defined(TREXIO_FOUND) && defined(QMCKL_FOUND) 
-                  if (use_qmckl_jastrow) then
-                    rc = qmckl_get_jastrow_champ_single_accept(qmckl_ctx(qmckl_no_ctx))
-                  endif
+                  if (use_qmckl_jastrow) call jastrow_accept_qmckl()
 #endif 
                   if (ibackflow.gt.0) then
                     call backflow_accept(iel)
