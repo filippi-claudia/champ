@@ -1443,6 +1443,9 @@ subroutine parser
     ! call write_orb_loc
 
     if ( fdf_defined('basis') ) then
+      if ( fdf_load_defined('trexio') .and. .not. fdf_load_defined('orbitals') ) then
+        write(ounit,'(a)') " WARNING: the AOs are built from the basis file. MO coefficients read from the trexio file refer to the TREXIO convention."
+      endif
       if(numr.gt.0) then
         do iwft=1,nwftype
           call read_bas_num(iwft)

@@ -19,6 +19,7 @@ contains
       use contrl_file, only: ounit
       use contrl_per, only: iperiodic
       use periodic, only : n_images, ell
+      use m_trexio_basis, only: use_trexio_basis_norm, ao_normalization
 
       implicit none
 
@@ -94,14 +95,20 @@ contains
                endif
             enddo
 
-! evaluate Slm 
-            do i=1, num_slms
-               call slm(i,xc,r2,y(i),dy(1,i),ddy(1,1,i),ddy_lap(i),dlapy(1,i),ider)
-            enddo
+! evaluate the Slm of each type (i = Slm type): the CHAMP prefactor depends only on the type, so the result is shared by all the AOs of that type
+            if (.not. use_trexio_basis_norm) then
+               do i=1, num_slms
+                  call slm(i,xc,r2,y(i),dy(1,i),ddy(1,1,i),ddy_lap(i),dlapy(1,i),ider)
+               enddo
+            endif
 
 ! loop over all the AOs for this center
             do i=lilm+1, uilm
                iwlbas0 = iwlbas(i-lilm,it)
+! TREXIO: Slm of this AO (type iwlbas0) with its own ao_normalization(i), stored at index iwlbas0 of y, dy, ddy, ddy_lap, dlapy
+! and used right away by phi_combine; the next AO of the same type overwrites it
+               if (use_trexio_basis_norm) call slm(iwlbas0,xc,r2,y(iwlbas0),dy(1,iwlbas0),ddy(1,1,iwlbas0), &
+                                                   ddy_lap(iwlbas0),dlapy(1,iwlbas0),ider,ao_normalization(i))
 ! compute Slm and combine to generate atomic orbitals
                call phi_combine(iwlbas0,xc,ri,ri2,wfv(1,iwrwf(i-lilm,it)), &
                    y(iwlbas0), &
@@ -152,15 +159,23 @@ contains
                      endif
                   enddo
 
-! evaluate Slm 
-                  do i=1, num_slms
-                     call slm(i,xc,r2,y(i),dy(1,i),ddy(1,1,i),ddy_lap(i),dlapy(1,i),ider)
-                  enddo
+! evaluate the Slm of each type (i = Slm type): the CHAMP prefactor depends only on the type,
+! so the result is shared by all the AOs of that type
+! with the TREXIO normalization this is done for each AO below (ao_normalization is specific to each AO)
+                  if (.not. use_trexio_basis_norm) then
+                     do i=1, num_slms
+                        call slm(i,xc,r2,y(i),dy(1,i),ddy(1,1,i),ddy_lap(i),dlapy(1,i),ider)
+                     enddo
+                  endif
 
                   iwlbas0=0
 ! loop over all the AOs for this center
                   do i=lilm+1, uilm
                      iwlbas0 = iwlbas(i-lilm,it)
+! TREXIO: Slm of this AO (type iwlbas0) with its own ao_normalization(i), stored at index iwlbas0 of y, dy, ddy, ddy_lap, dlapy
+! and used right away by phi_combine; the next AO of the same type overwrites it
+                     if (use_trexio_basis_norm) call slm(iwlbas0,xc,r2,y(iwlbas0),dy(1,iwlbas0),ddy(1,1,iwlbas0), &
+                                                         ddy_lap(iwlbas0),dlapy(1,iwlbas0),ider,ao_normalization(i))
 ! compute Slm and combine to generate atomic orbitals
                      call phi_combine(iwlbas0,xc,ri,ri2,wfv(1,iwrwf(i-lilm,it)), &
                          y(iwlbas0), &

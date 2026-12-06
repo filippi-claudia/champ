@@ -218,6 +218,7 @@ contains
       use vmc_mod, only: nwftypeorb, otos, nstoo, extrao
       use precision_kinds, only: dp
       use slater,  only: coef,norb
+      use m_trexio_basis, only: use_trexio_basis_norm, trexio_basis_file
       implicit none
 
       integer :: i, iwf_fit, j, k
@@ -227,6 +228,10 @@ contains
 
       filename='orbitals'//filetype(1:index(filetype,' ')-1)
       open(2,file=filename,status='unknown')
+! the coefficients refer to the AOs built from the trexio file (TREXIO convention): record its name (no path)
+      if (use_trexio_basis_norm) then
+        write(2,'(a,1x,a)') 'trexio_file', trim(trexio_basis_file(index(trexio_basis_file,'/',back=.true.)+1:))
+      endif
       write(2,'(''lcao '',3i4)') norb+nadorb,nbasis,iwf_fit
 
       do k=1,nwftypeorb

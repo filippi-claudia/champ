@@ -4,12 +4,13 @@
 !> @date 2022-02-11
 module slm_mod
 contains
-subroutine slm(l,rvec,r2,y,dy,ddy,ddy_lap,dlapy,ider)
+subroutine slm(l,rvec,r2,y,dy,ddy,ddy_lap,dlapy,ider,ao_norm)
 !> @brief Compute the zero-th, first, second, and third derivatives of a Ylm function
 !> @param[in] l The descriptor for angular momentum quantum number
 !> @param[in] rvec The vector of radial coordinates
 !> @param[in] r2 The square of the radial coordinate
 !> @param[in] ider The order of the derivative
+!> @param[in] ao_norm (optional) TREXIO ao_normalization of the AO: if present it replaces the CHAMP angular prefactor
 !> @param[out] y Value of the Ylm function
 !> @param[out] dy Value of the first derivative of the Ylm function
 !> @param[out] ddy Value of the second derivative of the Ylm function
@@ -38,21 +39,25 @@ subroutine slm(l,rvec,r2,y,dy,ddy,ddy_lap,dlapy,ider)
      real(dp), dimension(3) :: dy
      real(dp), dimension(3,3) :: ddy
      real(dp), dimension(3) :: dlapy
+     real(dp), intent(in), optional :: ao_norm
      real(dp), parameter :: half = 0.5d0
 
-     real(dp), parameter :: cs = 0.28209479177387814d0      ! 1/sqrt(4*pi)
-     real(dp), parameter :: cp = 0.48860251190291992d0      ! sqrt(3/(4*pi))
-     real(dp), parameter :: cd1 = 0.630783130505040d0       ! sqrt(5/(4*pi))
-     real(dp), parameter :: cd2 = 1.092548430592079d0       ! sqrt(15/(4*pi))
+     real(dp), parameter :: cs_0 = 0.28209479177387814d0      ! 1/sqrt(4*pi)
+     real(dp), parameter :: cp_0 = 0.48860251190291992d0      ! sqrt(3/(4*pi))
+     real(dp), parameter :: cd1_0 = 0.630783130505040d0       ! sqrt(5/(4*pi))
+     real(dp), parameter :: cd2_0 = 1.092548430592079d0       ! sqrt(15/(4*pi))
 
-     real(dp), parameter :: cf = 0.74635266518023078d0      ! sqrt(7/(4*pi))
-     real(dp), parameter :: cf2 = 1.66889529453113635d0     ! sqrt(35/(4*pi))
-     real(dp), parameter :: cf3 = 2.89061144264055405d0     ! sqrt(105/(4*pi))
+     real(dp), parameter :: cf_0 = 0.74635266518023078d0      ! sqrt(7/(4*pi))
+     real(dp), parameter :: cf2_0 = 1.66889529453113635d0     ! sqrt(35/(4*pi))
+     real(dp), parameter :: cf3_0 = 2.89061144264055405d0     ! sqrt(105/(4*pi))
 
-     real(dp), parameter :: cg = 0.8462843753216345d0       ! sqrt(9/(4*pi))
-     real(dp), parameter :: cg2 = 2.2390579955406924d0      ! sqrt(63/(4*pi))
-     real(dp), parameter :: cg3 = 2.890611442640554d0       ! sqrt(105/(4*pi))
-     real(dp), parameter :: cg4 = 5.006685883593409d0       ! sqrt(315/(4*pi))
+     real(dp), parameter :: cg_0 = 0.8462843753216345d0       ! sqrt(9/(4*pi))
+     real(dp), parameter :: cg2_0 = 2.2390579955406924d0      ! sqrt(63/(4*pi))
+     real(dp), parameter :: cg3_0 = 2.890611442640554d0       ! sqrt(105/(4*pi))
+     real(dp), parameter :: cg4_0 = 5.006685883593409d0       ! sqrt(315/(4*pi))
+
+     ! Angular prefactors actually used below: CHAMP values (cs_0, cp_0, ...) or the TREXIO ao_normalization of the AO
+     real(dp) :: cs, cp, cd1, cd2, cf, cf2, cf3, cg, cg2, cg3, cg4
 
      !real(dp), parameter :: cs = 0.28209479d0      ! 1/sqrt(4*pi)
      !real(dp), parameter :: cp = 0.48860251d0      ! sqrt(3/(4*pi))
@@ -62,6 +67,34 @@ subroutine slm(l,rvec,r2,y,dy,ddy,ddy_lap,dlapy,ider)
      !real(dp), parameter :: cf = 0.746352665180231d0      ! sqrt(7/(4*pi))
      !real(dp), parameter :: cf2 = 1.66889529453114d0      ! sqrt(35/(4*pi))
      !real(dp), parameter :: cf3 = 2.89061144264055d0     ! sqrt(105/(4*pi))
+
+     ! Angular prefactors: original CHAMP values, or the TREXIO ao_normalization of this AO if given.
+     ! Each Slm uses a single prefactor, which multiplies the polynomial and all its derivatives.
+     if (present(ao_norm)) then
+          cs = ao_norm
+          cp = ao_norm
+          cd1 = ao_norm
+          cd2 = ao_norm
+          cf = ao_norm
+          cf2 = ao_norm
+          cf3 = ao_norm
+          cg = ao_norm
+          cg2 = ao_norm
+          cg3 = ao_norm
+          cg4 = ao_norm
+     else
+          cs = cs_0
+          cp = cp_0
+          cd1 = cd1_0
+          cd2 = cd2_0
+          cf = cf_0
+          cf2 = cf2_0
+          cf3 = cf3_0
+          cg = cg_0
+          cg2 = cg2_0
+          cg3 = cg3_0
+          cg4 = cg4_0
+     endif
 
      ! Initialize all the elements of the arrays to zero
      ddy_lap = 0.d0

@@ -485,9 +485,19 @@ module m_trexio_basis
     !> Angular momentum quantum number (l) for each shell, dimension (basis_num_shell)
     integer, allocatable        :: basis_shell_ang_mom(:)
 
+    !> .true. when the basis has been read from a TREXIO file: the AOs are then built with the TREXIO normalization
+    logical                     :: use_trexio_basis_norm = .false.
+
+    !> Name of the trexio file from which the basis has been read (used to label the written orbitals file)
+    character(len=128)          :: trexio_basis_file = ''
+
+    !> TREXIO normalization factor of each atomic orbital (ao_normalization), dimension (ao_num)
+    double precision, allocatable :: ao_normalization(:)
+
     private
     public :: slm_per_l, index_slm, num_rad_per_cent, num_ao_per_cent
     public :: basis_num_shell, basis_shell_ang_mom
+    public :: use_trexio_basis_norm, ao_normalization, trexio_basis_file
     public :: ao_radial_index
     public :: gnorm
 

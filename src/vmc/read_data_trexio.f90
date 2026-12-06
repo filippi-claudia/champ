@@ -780,7 +780,7 @@ module trexio_read_data
         use trexio
         use contrl_file,        only: backend
         use error,              only: trexio_error
-        use m_trexio_basis,     only: gnorm
+        use m_trexio_basis,     only: use_trexio_basis_norm, ao_normalization, trexio_basis_file
 
         implicit none
 
@@ -797,7 +797,6 @@ module trexio_read_data
 
         integer                         :: ao_num
         integer,allocatable             :: ao_shell(:)
-        real(dp),allocatable            :: ao_normalization(:)
 
         ! for local use.
         character(len=72), intent(in)   :: file_trexio
@@ -920,6 +919,10 @@ module trexio_read_data
             rc = trexio_close(trex_basis_file)
             call trexio_error(rc, TREXIO_SUCCESS, 'trexio_close trex_basis_file', __FILE__, __LINE__)
         endif
+
+        ! The AOs are built with the TREXIO normalization (radial: prim_factor, shell_factor; angular: ao_normalization)
+        use_trexio_basis_norm = .true.
+        trexio_basis_file = file_trexio
 
         write(ounit,fmt=int_format) " Number of primitives  ::  ", basis_num_prim
         write(ounit,fmt=int_format) " Number of shells      ::  ", basis_num_shell
@@ -1065,11 +1068,11 @@ module trexio_read_data
                     ! loop on primitives in the given shell
                     val = 0.0d0
                     do k = counter, counter + shell_prim_correspondence(j) -1
-                        val = val + gnorm(basis_exponent(k), basis_shell_ang_mom(j)) &
+                        val = val + basis_prim_factor(k) &
                                   * basis_coefficient(k) * dexp(-basis_exponent(k)*r2)
                     enddo
                     counter = counter + shell_prim_correspondence(j)
-                    rwf(i,counter_shell,ic,1) = val
+                    rwf(i,counter_shell,ic,1) = val * basis_shell_factor(j)
                     counter_shell = counter_shell + 1
                 enddo
 
@@ -1229,7 +1232,6 @@ module trexio_read_data
         if (allocated(basis_coefficient))      deallocate(basis_coefficient)
         if (allocated(basis_prim_factor))      deallocate(basis_prim_factor)
         if (allocated(ao_shell))               deallocate(ao_shell)
-        if (allocated(ao_normalization))       deallocate(ao_normalization)
 
     end subroutine read_trexio_basis_file
 
