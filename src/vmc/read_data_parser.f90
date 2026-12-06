@@ -1063,6 +1063,7 @@ subroutine read_orbitals_file(file_orbitals)
       use custom_broadcast, only: bcast
       use general, only: pooldir
       use inputflags, only: ilcao
+      use fdf, only: fdf_defined, fdf_load_defined, fdf_load_filename
       use mpiconf, only: wid
       use multiple_geo, only: nwftype
       use optwf_control, only: method, ioptwf
@@ -1079,6 +1080,9 @@ subroutine read_orbitals_file(file_orbitals)
     character(len=72)               :: file_orbitals
     character(len=40)               :: temp1, temp2
     character(len=120)              :: temp3
+    character(len=128)              :: header_trexio, input_trexio
+    character(len=200)              :: line_trexio
+    logical                         :: has_header_trexio
     integer                         :: iunit, iostat, iwft
     integer                         :: iorb, ibasis, i, k, counter, int1, int2
     logical                         :: exist
@@ -1176,14 +1180,43 @@ subroutine read_orbitals_file(file_orbitals)
     ! to escape the comments before the "lcao nbasis norb" line
     if (wid) then
         if (mode(1:3) == 'vmc') write(ounit,'(A,i4,A,i4,A)') " Found ", nwftypeorb, " orbital sets to be assigned to ", nstoo_tot, " states. Ignore if only sampling"
+        has_header_trexio = .false.
+        header_trexio = ''
         do while (skip)
             read(iunit,*, iostat=iostat) temp1
             temp1 = trim(temp1)
+            ! header written by write_lcao: trexio file to which the AOs (and the coefficients) refer
+            if (temp1 == "trexio_file") then
+                backspace(iunit)
+                read(iunit,'(a)') line_trexio
+                read(line_trexio,*, iostat=iostat) temp1, header_trexio
+                if (iostat /= 0 .or. len_trim(header_trexio) == 0) &
+                    call fatal_error(" LCAO file "// trim(file_orbitals) // ": 'trexio_file' line without a file name")
+                has_header_trexio = .true.
+            endif
             if (temp1 == "lcao") then
                 backspace(iunit)
                 skip = .false.
             endif
         enddo
+
+        ! The AOs are built with the TREXIO convention only if the trexio file provides the basis,
+        ! i.e. if a trexio file is given and it is not overridden by a basis file.
+        ! In that case the orbital coefficients must refer to the same trexio file.
+        ! Otherwise the AOs are built with the CHAMP convention: the orbitals file cannot refer to a trexio file.
+        if (fdf_load_defined('trexio') .and. .not. fdf_defined('basis')) then
+            input_trexio = fdf_load_filename('trexio', 'default.hdf5')
+            input_trexio = input_trexio(index(input_trexio,'/',back=.true.)+1:)
+            if (.not. has_header_trexio) then
+                write(ounit,'(a)') " WARNING: no 'trexio_file' line in the LCAO file (or the keyword is misspelled):"
+                write(ounit,'(a)') " the coefficients are assumed to refer to the AOs of the trexio file " // trim(input_trexio)
+            elseif (trim(header_trexio) .ne. trim(input_trexio)) then
+                call fatal_error(" LCAO file "// trim(file_orbitals) // &
+                    " refers to the trexio file "// trim(header_trexio) // " but the input trexio file is " // trim(input_trexio))
+            endif
+        elseif (has_header_trexio) then
+            write(ounit,'(a)') " WARNING: LCAO file "// trim(file_orbitals) // " refers to the trexio file "// trim(header_trexio) // " but the AOs are not built from a trexio file (no trexio file in the input, or overridden by a basis file)."
+        endif
     endif
     ! read the first line
     if (wid) read(iunit, *, iostat=iostat)  temp1, norb_tot, nbasis, iwft
